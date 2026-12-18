@@ -34,7 +34,10 @@ export async function POST(req: Request) {
     tx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
     tx.sign(faucet);
     const sig = await connection.sendRawTransaction(tx.serialize());
-    await connection.confirmTransaction(sig, "confirmed");
+    const confirmation = await connection.confirmTransaction(sig, "confirmed");
+    if (confirmation.value.err) {
+      throw new Error(`Faucet transaction failed on-chain: ${JSON.stringify(confirmation.value.err)}`);
+    }
     return NextResponse.json({ signature: sig });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Faucet failed.";

@@ -3,10 +3,6 @@
 import { useState } from "react";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 
-/**
- * First-run guardrail: explains this is a Devnet experience with mock
- * assets, and offers one-click SOL + TSLAx funding.
- */
 export default function OnboardingModal({
   onFunded,
   onClose,
@@ -24,13 +20,11 @@ export default function OnboardingModal({
     setBusy(true);
     setNote("");
     try {
-      // SOL airdrop is best-effort: public devnet faucet is often rate-limited
-      // (429). Most users already have SOL — never block TSLAx on it.
       try {
         const sig = await connection.requestAirdrop(publicKey, 1_000_000_000);
         await connection.confirmTransaction(sig, "confirmed").catch(() => null);
       } catch {
-        /* ignore — continue to TSLAx mint */
+        /* SOL airdrop is best-effort and often rate-limited */
       }
       const res = await fetch("/api/faucet", {
         method: "POST",
@@ -50,21 +44,36 @@ export default function OnboardingModal({
 
   return (
     <div className="modal-backdrop">
-      <div className="modal">
-        <h2>Welcome to the Devnet vault</h2>
-        <p className="muted">
-          This is a Devnet experience. TSLAx is a mock asset with no value, and
-          balances here are for testing only.
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
+        <span className="data-label">Devnet</span>
+        <h2 id="onboarding-title">Mock stock. Real mechanics.</h2>
+        <p>
+          TSLAx has no value. The vault, the receipt, the lending route, the oracle
+          checks, and the fee math are real.
         </p>
-        <div className="cta-row">
-          <button className="cta" disabled={busy} onClick={() => void fund()}>
-            {busy ? "Funding" : "Airdrop Devnet TSLAx and SOL"}
+        <dl className="terms terms-compact">
+          <div className="term-row">
+            <dt>Your wallet stays the owner</dt>
+            <dd>Nesrt never takes custody of your keys.</dd>
+          </div>
+          <div className="term-row">
+            <dt>nTSLA is the receipt</dt>
+            <dd>The amount stays fixed. The redemption value grows.</dd>
+          </div>
+          <div className="term-row">
+            <dt>The fee is 10% of yield</dt>
+            <dd>Principal is returned in full.</dd>
+          </div>
+        </dl>
+        <div className="modal-actions">
+          <button className="btn btn-primary" disabled={busy} onClick={() => void fund()}>
+            {busy ? "Funding" : "Fund test wallet"}
           </button>
-          <button className="ghost" onClick={onClose}>
-            Skip
+          <button className="btn btn-secondary" onClick={onClose}>
+            Skip for now
           </button>
         </div>
-        {note ? <p className="error">{note}</p> : null}
+        {note ? <p className="form-note form-note--error">{note}</p> : null}
       </div>
     </div>
   );

@@ -9,17 +9,13 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { fmtAmount } from "../format";
 
 type Point = { t: number; v: number };
 
 const KEY = "nesrt-profit-history-v1";
 const MAX_POINTS = 200;
 
-/**
- * Profit trajectory: plots real earnings only (position + withdrawn −
- * deposited), so deposits never masquerade as profit. Empty state explains
- * itself; delta is profit change since tracking started.
- */
 export default function YieldChart({ profit }: { profit: number | null }) {
   const [points, setPoints] = useState<Point[]>([]);
 
@@ -52,48 +48,83 @@ export default function YieldChart({ profit }: { profit: number | null }) {
 
   if (points.length < 2) {
     return (
-      <div className="card">
-        <span className="label">Profit earned</span>
-        <p className="muted">
+      <section className="empty-state empty-state--compact">
+        <h2>Profit earned</h2>
+        <p>
           {profit === null
             ? "Vault once to start tracking real earnings."
-            : "Earning history builds as yield accrues — deposits never count as profit."}
+            : "Earning history builds as yield accrues. Deposits never count as profit."}
         </p>
-      </div>
+      </section>
     );
   }
 
   const last = points[points.length - 1].v;
   const data = points.map((p) => ({
     ...p,
-    time: new Date(p.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    time: new Date(p.t).toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
   }));
 
   return (
-    <div className="card">
-      <span className="label">Profit earned</span>
-      <strong>
-        {last >= 0 ? "+" : ""}
-        {last.toFixed(6)} TSLAx
-      </strong>
-      <span className="fine">Real earnings only — deposits never count. Chart shows growth over time.</span>
-      <div style={{ width: "100%", height: 220 }}>
+    <section className="chart-panel">
+      <div className="panel-head">
+        <div>
+          <h2>Profit earned</h2>
+          <p className="fine">Real earnings only. Deposits never count.</p>
+        </div>
+        <strong className="mono chart-value">
+          {last >= 0 ? "+" : ""}
+          {fmtAmount(last, 6)} TSLAx
+        </strong>
+      </div>
+      <div className="chart-area">
         <ResponsiveContainer>
           <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-            <XAxis dataKey="time" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} minTickGap={48} />
+            <defs>
+              <linearGradient id="profitFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.22} />
+                <stop offset="100%" stopColor="var(--accent)" stopOpacity={0.01} />
+              </linearGradient>
+            </defs>
+            <XAxis
+              dataKey="time"
+              tick={{ fill: "var(--ink-muted)", fontSize: 11 }}
+              tickLine={false}
+              axisLine={false}
+              minTickGap={48}
+            />
             <YAxis
-              tick={{ fontSize: 11 }}
+              tick={{ fill: "var(--ink-muted)", fontSize: 11 }}
               tickLine={false}
               axisLine={false}
               width={64}
               domain={["auto", "auto"]}
               tickFormatter={(v: number) => v.toFixed(2)}
             />
-            <Tooltip formatter={(v) => [`${Number(v).toFixed(6)} TSLAx profit`, "Profit"]} />
-            <Area type="monotone" dataKey="v" strokeWidth={2} fillOpacity={0.18} />
+            <Tooltip
+              contentStyle={{
+                background: "var(--panel)",
+                border: "1px solid var(--rule)",
+                borderRadius: 0,
+                color: "var(--ink)",
+                fontFamily: "var(--font-code)",
+                fontSize: 12,
+              }}
+              formatter={(v) => [`${fmtAmount(Number(v), 6)} TSLAx`, "Profit"]}
+            />
+            <Area
+              type="monotone"
+              dataKey="v"
+              stroke="var(--accent)"
+              strokeWidth={2}
+              fill="url(#profitFill)"
+            />
           </AreaChart>
         </ResponsiveContainer>
       </div>
-    </div>
+    </section>
   );
 }

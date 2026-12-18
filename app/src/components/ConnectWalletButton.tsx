@@ -1,41 +1,47 @@
 "use client";
 
+import { WalletReadyState } from "@solana/wallet-adapter-base";
 import { useWallet } from "@solana/wallet-adapter-react";
+import { useWalletModal } from "@solana/wallet-adapter-react-ui";
 import { useEffect, useState } from "react";
+import {
+  MOBILE_WALLET_ADAPTER_NAME,
+  isMobileBrowser,
+  isPhantomInjected,
+  phantomBrowseUrl,
+  planWalletConnect,
+} from "../wallet";
 
-/** Phantom-only connect button. Uses the wallet-adapter select+connect flow. */
 export default function ConnectWalletButton() {
-  const { connected, connecting, publicKey, select, connect, disconnect, wallets } = useWallet();
+  const { connected, connecting, publicKey, disconnect, wallets, select } = useWallet();
+  const { setVisible } = useWalletModal();
   const [mounted, setMounted] = useState(false);
-  const [phantomInstalled, setPhantomInstalled] = useState(false);
 
   useEffect(() => {
     setMounted(true);
-    if (typeof window !== "undefined") {
-      const phantom = (window as unknown as { phantom?: { solana?: { isPhantom?: boolean } } }).phantom?.solana;
-      setPhantomInstalled(!!phantom?.isPhantom);
-    }
   }, []);
 
   if (!mounted) {
     return (
-      <button className="wallet-btn loading" disabled aria-label="Loading wallet">
-        <svg className="spinner" viewBox="0 0 24 24" width="20" height="20">
-          <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" fill="none" strokeDasharray="31.4 31.4" strokeLinecap="round" style={{ animation: "spin 1s linear infinite" }} />
-        </svg>
+      <button className="btn btn-primary wallet-btn" disabled aria-label="Loading wallet">
+        <span className="spinner" aria-hidden="true" />
       </button>
     );
   }
 
   if (connected && publicKey) {
     const addr = publicKey.toBase58();
-    const short = addr.length > 12 ? `${addr.slice(0, 4)}…${addr.slice(-4)}` : addr;
+    const short = addr.length > 12 ? `${addr.slice(0, 4)}...${addr.slice(-4)}` : addr;
     return (
       <div className="wallet-connected">
         <span className="wallet-dot" aria-hidden="true" />
         <span className="wallet-address">{short}</span>
-        <button className="wallet-disconnect" onClick={() => void disconnect()} aria-label="Disconnect Phantom">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <button
+          className="wallet-disconnect"
+          onClick={() => void disconnect()}
+          aria-label="Disconnect wallet"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
             <path d="M17 17L7 7M7 17L17 7" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
@@ -43,39 +49,93 @@ export default function ConnectWalletButton() {
     );
   }
 
-  async function handleConnect() {
-    try {
-      const phantom = wallets.find((w) => w.adapter.name === "Phantom");
-      if (phantom) select(phantom.adapter.name);
-      // select() then connect() is the supported flow; direct adapter.connect() bypasses state.
-      await connect();
-    } catch {
-      /* user rejected or Phantom locked — wallet-adapter surfaces it, stay idle */
-    }
+  function planCurrentConnect() {
+    return planWalletConnect({
+      mobile: isMobileBrowser(),
+      phantomInjected: isPhantomInjected(),
+      phantomAdapterInstalled: wallets.some(
+        (w) =>
+          w.adapter.name === "Phantom" &&
+          w.readyState === WalletReadyState.Installed
+      ),
+      hasInstalledWallet: wallets.some(
+        (w) => w.readyState === WalletReadyState.Installed
+      ),
+      hasMobileWalletAdapter: wallets.some(
+        (w) =>
+          w.adapter.name === MOBILE_WALLET_ADAPTER_NAME &&
+          w.readyState === WalletReadyState.Loadable
+      ),
+    });
   }
 
-  if (!phantomInstalled) {
-    return (
-      <a className="wallet-btn wallet-btn--primary" href="https://phantom.app/" target="_blank" rel="noreferrer">
-        <span>Get Phantom</span>
-      </a>
-    );
+  function handleConnect() {
+    const action = planCurrentConnect();
+
+    if (action.type === "open-phantom-browse") {
+      window.location.assign(phantomBrowseUrl());
+      return;
+    }
+
+    if (action.type === "select-phantom") {
+      const phantom = wallets.find(
+        (w) =>
+          w.adapter.name === "Phantom" &&
+          w.readyState === WalletReadyState.Installed
+      );
+      if (phantom) {
+        select(phantom.adapter.name);
+      } else {
+        setVisible(true);
+      }
+      return;
+    }
+
+    setVisible(true);
   }
+
+  const opensInPhantom = planCurrentConnect().type === "open-phantom-browse";
+  const mobile = isMobileBrowser();
+  const phantomInjected = isPhantomInjected();
 
   return (
     <div className="wallet-connect-group">
       <button
-        className="wallet-btn wallet-btn--primary"
-        onClick={() => void handleConnect()}
+        className="btn btn-primary wallet-btn"
+        onClick={handleConnect}
         disabled={connecting}
-        aria-label="Connect with Phantom"
+        aria-label={
+          opensInPhantom
+            ? "Open Nesrt in Phantom"
+            : mobile && phantomInjected
+              ? "Connect Phantom"
+              : "Connect wallet"
+        }
+        title={
+          opensInPhantom
+            ? "Opens Nesrt inside the Phantom in-app browser"
+            : undefined
+        }
       >
-        <svg width="20" height="20" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-          <rect width="32" height="32" rx="8" fill="currentColor" opacity="0.2" />
-          <path d="M9 11c0-1 1-2 2-2h10c1 0 2 1 2 2v4c0 3-2 5-4 6l-3 2-3-2c-2-1-4-3-4-6v-4z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18a2 2 0 0 1 2 2v1.5" strokeLinecap="round" />
+          <path d="M4 7.5V17a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2.5" strokeLinecap="round" />
+          <path d="M20 9.5h-4a3 3 0 0 0 0 6h4a1 1 0 0 0 1-1v-4a1 1 0 0 0-1-1Z" />
+          <circle cx="16.5" cy="12.5" r="0.75" fill="currentColor" stroke="none" />
         </svg>
-        <span>{connecting ? "Connecting…" : "Connect Phantom"}</span>
+        <span>
+          {connecting
+            ? "Connecting"
+            : opensInPhantom
+              ? "Open in Phantom"
+              : mobile && phantomInjected
+                ? "Connect Phantom"
+                : "Connect wallet"}
+        </span>
       </button>
+      {opensInPhantom ? (
+        <span className="wallet-hint">Connects inside Phantom</span>
+      ) : null}
     </div>
   );
 }

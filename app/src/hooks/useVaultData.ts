@@ -1,6 +1,7 @@
 "use client";
 
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
+import { WalletReadyState } from "@solana/wallet-adapter-base";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { PublicKey } from "@solana/web3.js";
 import { useCallback, useEffect, useState } from "react";
@@ -10,6 +11,7 @@ import { fetchVaultHistory, VaultEvent } from "../history";
 import { friendlyError } from "../errors";
 import { ensureBaseline, profitUi } from "../flows";
 import { deriveAddresses, toUiAmount, tokenBalance } from "../vault";
+import { isMobileBrowser } from "../wallet";
 import { useToasts } from "@/components/Toasts";
 
 export type Balances = {
@@ -20,18 +22,26 @@ export type Balances = {
 /** Shared vault data: balances, pool snapshot, profit, history + refreshers. */
 export function useVaultData() {
   const { connection } = useConnection();
-  const { connected, publicKey, sendTransaction } = useWallet();
+  const { connected, publicKey, sendTransaction, wallets } = useWallet();
   const [balances, setBalances] = useState<Balances>({ tslax: null, ntsla: null });
   const [pool, setPool] = useState<PoolSnapshot | null>(null);
   const [history, setHistory] = useState<VaultEvent[]>([]);
-  const [providerState, setProviderState] = useState("checking");
+  const [mounted, setMounted] = useState(false);
   const { toasts, push, dismiss } = useToasts();
 
   useEffect(() => {
-    const w = window as unknown as Record<string, unknown>;
-    if (w.phantom) setProviderState("Phantom detected");
-    else setProviderState("Phantom not detected in this browser — install Phantom to continue");
+    setMounted(true);
   }, []);
+
+  const providerState = !mounted
+    ? "checking"
+    : connected
+      ? "Wallet connected"
+      : wallets.some((w) => w.readyState === WalletReadyState.Installed)
+        ? "Wallet detected"
+        : isMobileBrowser()
+          ? "Open Nesrt inside Phantom or another wallet app to connect"
+          : "No Solana wallet detected. Install Phantom or another wallet to continue";
 
   const refresh = useCallback(async () => {
     if (!connected || !publicKey) return;

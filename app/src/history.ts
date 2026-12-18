@@ -8,13 +8,16 @@ export type VaultEvent = {
   kind: "deposit" | "withdraw";
   tslax: number;
   shares: number;
+  principal?: number;
+  yieldEarned?: number;
+  treasuryFee?: number;
 };
 
 // Current program logs (programs/vault/src/lib.rs):
 //   "deposit: amount={} shares_minted={} ntsla_minted={}"
 //   "withdraw: shares={} tslax_out={} principal={} yield={} treasury_fee={}"
 const DEPOSIT_NEW = /deposit:\s*amount=(\d+)\s*shares_minted=(\d+)/;
-const WITHDRAW_NEW = /withdraw:\s*shares=(\d+)\s*tslax_out=(\d+)/;
+const WITHDRAW_NEW = /withdraw:\s*shares=(\d+)\s*tslax_out=(\d+)(?:\s*principal=(\d+)\s*yield=(\d+)\s*treasury_fee=(\d+))?/;
 // Legacy fallbacks (old Kamino builds / tests):
 const DEPOSIT_OLD = /deposit:\s*tslax=(\d+)\s*ctokens=(\d+)\s*ytslax=(\d+)/;
 const WITHDRAW_OLD = /withdraw:\s*shares=(\d+)\s*tslax=(\d+)/;
@@ -124,6 +127,9 @@ async function fetchRpcHistory(
           kind: "withdraw",
           tslax: Number(wNew[2]) / 1e6,
           shares: Number(wNew[1]) / 1e6,
+          principal: wNew[3] ? Number(wNew[3]) / 1e6 : undefined,
+          yieldEarned: wNew[4] ? Number(wNew[4]) / 1e6 : undefined,
+          treasuryFee: wNew[5] ? Number(wNew[5]) / 1e6 : undefined,
         });
         break;
       }

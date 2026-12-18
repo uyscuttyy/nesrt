@@ -10,10 +10,10 @@
 
 ## 1. Product
 
-A user connects Phantom, gets test TSLAx from the faucet, and puts it to work with one click. The vault routes collateral into an on-chain lending pool, yield accrues to the share price, and the user gets liquid **nTSLA** receipt tokens — withdrawable anytime, or tradable on Meteora without unwinding. Holding SOL or USDC instead? The Zap tab converts and vaults in the same flow.
+A user connects a Solana wallet, gets test TSLAx from the faucet, and puts it to work with one click. The vault routes collateral into an on-chain lending pool, yield accrues to the share price, and the user gets liquid **nTSLA** receipt tokens — withdrawable anytime, or tradable on Meteora without unwinding. Holding SOL or USDC instead? The Zap tab converts and vaults in the same flow.
 
 ```
-connect Phantom → faucet TSLAx → Vault (or Zap SOL/USDC) → nTSLA minted 1:1 vs pool shares
+connect wallet → faucet TSLAx → Vault (or Zap SOL/USDC) → nTSLA minted 1:1 vs pool shares
 → yield accrues → Unvault anytime (principal + 90% of yield, 10% to treasury)
 → or trade nTSLA on Meteora for instant USDC
 ```
@@ -43,9 +43,25 @@ Full design: [`docs/architecture.md`](docs/architecture.md). Requirements + stat
 
 ## 4. Live product
 
-Devnet only. Live at **https://nesrt-mu.vercel.app** — connect Phantom
-(Devnet mode), fund via faucet, Vault any amount. Demo walkthrough:
+Devnet only. Live at **https://nesrt-mu.vercel.app** — connect a Solana wallet
+(set it to Devnet), fund via faucet, Vault any amount. Demo walkthrough:
 **https://youtu.be/TbV7kKW9zPE**.
+
+Wallet support:
+
+- **Desktop:** Phantom extension, plus any installed Wallet Standard wallet
+  (Solflare, Backpack, …) through the wallet picker.
+- **Android:** Mobile Wallet Adapter (secure context + installed wallet app),
+  or the picker.
+- **iOS:** the connect button becomes "Open in Phantom" and opens Nesrt inside
+  Phantom's in-app browser via Phantom's Browse universal link
+  (`phantom.com/ul/browse`). The connection is created inside Phantom, not in
+  the original Safari tab; Safari cannot share Phantom's in-app-browser session,
+  so it stays disconnected by design. Wallet Standard wallets are detected when
+  injected.
+- The header shows the connected address and disconnects; account switches are
+  picked up from the wallet adapter. Mobile paths still need a physical
+  iPhone/Android pass before launch.
 
 To run locally:
 
@@ -119,7 +135,7 @@ Where each integration lives:
 |---|---|---|
 | Pyth | feed-id/staleness gate on deposit + withdraw | [`programs/vault/src/lib.rs`](programs/vault/src/lib.rs) (`require_fresh_tslax_price`) |
 | Pyth | VAA fetch → post_update bundle builder (server-side) | [`app/src/app/api/pyth/post/route.ts`](app/src/app/api/pyth/post/route.ts), [`app/src/pyth.ts`](app/src/pyth.ts) |
-| Meteora | custom-fee pair creation + Spot seeding for Phantom signing | [`app/src/app/app/pool/page.tsx`](app/src/app/app/pool/page.tsx) |
+| Meteora | custom-fee pair creation + Spot seeding for wallet signing | [`app/src/app/app/pool/page.tsx`](app/src/app/app/pool/page.tsx) |
 | Jupiter | v6 quote/swap, atomic-bundle attempt, sequential fallback | [`app/src/components/JupiterZapModal.tsx`](app/src/components/JupiterZapModal.tsx) |
 | Helius | Enhanced payload parse, vault filter, 200-event ring | [`app/src/app/api/webhooks/helius/route.ts`](app/src/app/api/webhooks/helius/route.ts) |
 

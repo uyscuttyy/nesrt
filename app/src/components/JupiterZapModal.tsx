@@ -250,7 +250,12 @@ export default function JupiterZapModal({
    * forever with a spinner and no error.
    */
   async function confirmSig(sig: string): Promise<void> {
-    const wait = connection.confirmTransaction(sig, "confirmed").then(() => true);
+    const wait = connection.confirmTransaction(sig, "confirmed").then((confirmation) => {
+      if (confirmation.value.err) {
+        throw new Error(`transaction failed on-chain: ${JSON.stringify(confirmation.value.err)}`);
+      }
+      return true;
+    });
     const timeout = new Promise<false>((r) => setTimeout(() => r(false), 30_000));
     if (await Promise.race([wait, timeout])) return;
     const st = await connection.getSignatureStatus(sig).catch(() => null);
@@ -263,7 +268,7 @@ export default function JupiterZapModal({
       return;
     }
     if (status?.err) throw new Error(`transaction failed on-chain: ${JSON.stringify(status.err)}`);
-    throw new Error("confirmation timed out — check the explorer; do not retry blindly (see history).");
+    throw new Error("Confirmation timed out. Check the explorer and do not retry blindly. See the statement.");
   }
 
   /** Bundle attempt: append deposit ix to the Jupiter swap tx when it fits. */
@@ -373,65 +378,85 @@ export default function JupiterZapModal({
   }
 
   return (
-    <div>
-      <div className="actions" style={{ marginTop: 0 }}>
-        {(["SOL", "USDC"] as ZapToken[]).map((t) => (
-          <button
-            key={t}
-            className={token === t ? "cta" : "ghost"}
-            onClick={() => pick(t)}
-            disabled={busy}
-          >
-            {t}
-          </button>
-        ))}
-        <span className="fine" style={{ marginLeft: "auto" }}>
-          Slippage:&nbsp;
-          {[50, 100, 200].map((bps) => (
+    <div className="zap-body">
+      <div className="zap-controls">
+        <div className="segmented segmented-small" role="group" aria-label="Zap input token">
+          {(["SOL", "USDC"] as ZapToken[]).map((t) => (
             <button
-              key={bps}
-              className={slippage === bps ? "tab tab-active" : "tab"}
-              style={{ padding: "0.3rem 0.7rem", fontSize: "0.8rem" }}
-              onClick={() => pickSlippage(bps)}
+              key={t}
+              className={token === t ? "segment segment-active" : "segment"}
+              onClick={() => pick(t)}
               disabled={busy}
             >
-              {(bps / 100).toFixed(1)}%
+              {t}
             </button>
           ))}
+        </div>
+        <div className="slippage-group">
+          <span className="fine">Slippage</span>
+          <div className="slippage-row">
+            {[50, 100, 200].map((bps) => (
+              <button
+                key={bps}
+                className={slippage === bps ? "slippage-btn slippage-btn--active" : "slippage-btn"}
+                onClick={() => pickSlippage(bps)}
+                disabled={busy}
+              >
+                {(bps / 100).toFixed(1)}%
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <label className="field">
+        <span className="field-label">Amount in {token}</span>
+        <span className="amount-shell">
+          <input
+            className="amount-input"
+            type="number"
+            min="0"
+            onWheel={(e) => e.currentTarget.blur()}
+            step="any"
+            placeholder="0.00"
+            value={amount}
+            onChange={(e) => typeAmount(e.target.value)}
+            disabled={busy}
+          />
+          <span className="amount-unit">{token}</span>
         </span>
+      </label>
+
+      <div className="preview">
+        <div className="preview-row">
+          <span>You receive (estimate)</span>
+          <strong className="mono">
+            {quoting ? "Quoting" : quote ? quote.routeLabel : "Enter an amount"}
+          </strong>
+        </div>
+        <div className="preview-row">
+          <span>Route</span>
+          <strong>
+            {quote?.source === "devnet"
+              ? "Devnet faucet rate"
+              : quote
+                ? "Jupiter v6"
+                : "Waiting"}
+          </strong>
+        </div>
       </div>
-      <div className="actions actions-centered">
-        <input
-          className="input"
-          type="number"
-          min="0"
-          onWheel={(e) => e.currentTarget.blur()}
-          step="any"
-          placeholder={`Amount in ${token}`}
-          value={amount}
-          onChange={(e) => typeAmount(e.target.value)}
-          disabled={busy}
-          style={{ fontSize: "1.15rem", fontWeight: 600, maxWidth: "22rem", textAlign: "center" }}
-        />
-      </div>
-      <div className="card" style={{ marginTop: "1rem" }}>
-        <span className="label">You receive (estimate)</span>
-        <strong>
-          {quoting ? "Quoting…" : quote ? quote.routeLabel : "Enter an amount"}
-        </strong>
-        {quote?.source === "devnet" ? (
-          <span className="fine">Fixed devnet rate — mainnet uses live Jupiter quotes.</span>
-        ) : quote ? (
-          <span className="fine">Live Jupiter v6 route.</span>
-        ) : null}
-      </div>
-      <div className="actions actions-centered">
-        <button className="cta" onClick={() => void onZap()} disabled={busy || !quote}>
-          {busy ? "Working…" : "Zap & Deposit"}
-        </button>
-      </div>
-      {status ? <p className="fine">{status}</p> : null}
-      {error ? <p className="error">{error}</p> : null}
+
+      {quote?.source === "devnet" ? (
+        <p className="fine">Fixed Devnet rate. A live deployment uses Jupiter quotes.</p>
+      ) : quote ? (
+        <p className="fine">Live Jupiter v6 route.</p>
+      ) : null}
+
+      <button className="btn btn-primary btn-block" onClick={() => void onZap()} disabled={busy || !quote}>
+        {busy ? "Working" : "Zap and deposit"}
+      </button>
+      {status ? <p className="fine form-note">{status}</p> : null}
+      {error ? <p className="form-note form-note--error">{error}</p> : null}
     </div>
   );
 }

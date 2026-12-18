@@ -9,6 +9,9 @@ type StoredEvent = {
   kind: "deposit" | "withdraw";
   tslax: number;
   shares: number;
+  principal?: number;
+  yieldEarned?: number;
+  treasuryFee?: number;
   owner: string | null;
 };
 
@@ -20,7 +23,7 @@ const VAULT_PROGRAM_ID = process.env.NEXT_PUBLIC_VAULT_PROGRAM_ID ?? "";
 const TSLAX_MINT = process.env.NEXT_PUBLIC_TSLAX_MINT ?? "";
 
 const DEPOSIT_NEW = /deposit:\s*amount=(\d+)\s*shares_minted=(\d+)/;
-const WITHDRAW_NEW = /withdraw:\s*shares=(\d+)\s*tslax_out=(\d+)/;
+const WITHDRAW_NEW = /withdraw:\s*shares=(\d+)\s*tslax_out=(\d+)(?:\s*principal=(\d+)\s*yield=(\d+)\s*treasury_fee=(\d+))?/;
 const DEPOSIT_OLD = /deposit:\s*tslax=(\d+)\s*ctokens=(\d+)\s*ytslax=(\d+)/;
 const WITHDRAW_OLD = /withdraw:\s*shares=(\d+)\s*tslax=(\d+)/;
 
@@ -75,11 +78,32 @@ function parseTx(tx: HeliusTx): StoredEvent | null {
       const shares = Number(d[d.length - 1]) / 1e6;
       return { signature, slot, time, kind: "deposit", tslax, shares, owner };
     }
-    const w = line.match(WITHDRAW_NEW) ?? line.match(WITHDRAW_OLD);
-    if (w) {
-      const shares = Number(w[1]) / 1e6;
-      const tslax = Number(w[w.length - 1]) / 1e6;
-      return { signature, slot, time, kind: "withdraw", tslax, shares, owner };
+    const wNew = line.match(WITHDRAW_NEW);
+    if (wNew) {
+      return {
+        signature,
+        slot,
+        time,
+        kind: "withdraw",
+        tslax: Number(wNew[2]) / 1e6,
+        shares: Number(wNew[1]) / 1e6,
+        principal: wNew[3] ? Number(wNew[3]) / 1e6 : undefined,
+        yieldEarned: wNew[4] ? Number(wNew[4]) / 1e6 : undefined,
+        treasuryFee: wNew[5] ? Number(wNew[5]) / 1e6 : undefined,
+        owner,
+      };
+    }
+    const wOld = line.match(WITHDRAW_OLD);
+    if (wOld) {
+      return {
+        signature,
+        slot,
+        time,
+        kind: "withdraw",
+        tslax: Number(wOld[2]) / 1e6,
+        shares: Number(wOld[1]) / 1e6,
+        owner,
+      };
     }
   }
 
@@ -122,7 +146,7 @@ export async function POST(req: Request) {
       const ok = header === `Bearer ${secret}` || url.searchParams.get("auth") === secret;
       if (!ok) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
     } else {
-      console.warn("[helius] no HELIUS_WEBHOOK_SECRET set — accepting unsigned (dev only).");
+      console.warn("[helius] no HELIUS_WEBHOOK_SECRET set. Accepting unsigned requests on dev only.");
     }
     const body = (await req.json()) as unknown;
     const txs = (Array.isArray(body) ? body : [body]) as HeliusTx[];

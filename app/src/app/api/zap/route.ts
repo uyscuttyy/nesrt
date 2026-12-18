@@ -154,7 +154,10 @@ export async function POST(req: Request) {
     mintTx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
     mintTx.sign(zap);
     const mintSig = await connection.sendRawTransaction(mintTx.serialize());
-    await connection.confirmTransaction(mintSig, "confirmed");
+    const confirmation = await connection.confirmTransaction(mintSig, "confirmed");
+    if (confirmation.value.err) {
+      throw new Error(`Zap mint failed on-chain: ${JSON.stringify(confirmation.value.err)}`);
+    }
     seenSigs.add(paymentSig);
     return NextResponse.json({
       mintSig,

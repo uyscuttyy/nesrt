@@ -107,7 +107,10 @@ export async function POST() {
     tx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
     tx.sign(admin);
     const sig = await connection.sendRawTransaction(tx.serialize());
-    await connection.confirmTransaction(sig, "confirmed");
+    const confirmation = await connection.confirmTransaction(sig, "confirmed");
+    if (confirmation.value.err) {
+      throw new Error(`Crank transaction failed on-chain: ${JSON.stringify(confirmation.value.err)}`);
+    }
     lastDripAt = Date.now();
     return NextResponse.json({ signature: sig, drippedBase: DRIP_BASE.toString() });
   } catch (e) {

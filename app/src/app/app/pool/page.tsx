@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import BN from "bn.js";
 import { TSLAX_MINT } from "../../../config";
 import { deriveAddresses } from "../../../vault";
+import { fmtAmount, shortAddress } from "../../../format";
 import { friendlyError } from "../../../errors";
 import Navbar from "@/components/Navbar";
 import { ToastStack, useToasts } from "@/components/Toasts";
@@ -31,6 +32,7 @@ export default function PoolPage() {
   const { connection } = useConnection();
   const { connected, publicKey, sendTransaction } = useWallet();
   const [quote, setQuote] = useState<QuoteToken | null>(null);
+  const [ntslaBalance, setNtslaBalance] = useState<number | null>(null);
   const [scanning, setScanning] = useState(false);
   const [existingPair, setExistingPair] = useState<string | null>(null);
   const [createdPair, setCreatedPair] = useState<string | null>(null);
@@ -43,18 +45,25 @@ export default function PoolPage() {
     setScanning(true);
     try {
       const { receiptMint } = deriveAddresses();
-      const excluded = new Set([TSLAX_MINT, receiptMint.toBase58()]);
+      const receipt = receiptMint.toBase58();
       const resp = await connection.getParsedTokenAccountsByOwner(publicKey, {
         programId: TOKEN_PROGRAM_ID,
       });
       const candidates: QuoteToken[] = [];
+      let receiptBalance = 0;
       for (const acc of resp.value) {
         const info = (acc.account.data as unknown as { parsed?: { info?: { mint?: string; tokenAmount?: { uiAmount?: number } } } }).parsed?.info;
-        if (!info?.mint || excluded.has(info.mint)) continue;
+        if (!info?.mint) continue;
+        if (info.mint === receipt) {
+          receiptBalance = info.tokenAmount?.uiAmount ?? 0;
+          continue;
+        }
+        if (info.mint === TSLAX_MINT) continue;
         const amt = info.tokenAmount?.uiAmount ?? 0;
         if (amt > 0) candidates.push({ mint: info.mint, amountUi: amt });
       }
       candidates.sort((a, b) => b.amountUi - a.amountUi);
+      setNtslaBalance(receiptBalance);
       setQuote(candidates[0] ?? null);
       if (!candidates[0]) setNote("No USDC-like token found. Get devnet USDC from faucet.circle.com first.");
     } catch (e) {
@@ -124,7 +133,7 @@ export default function PoolPage() {
       const alreadyLive = already ? await connection.getAccountInfo(already) : null;
       if (already && alreadyLive) {
         setExistingPair(already.toBase58());
-        setNote("Pool already exists — no need to create it.");
+        setNote("Pool already exists. No need to create it.");
         return;
       }
       const activeId = DLMM.getBinIdFromPrice(TARGET_PRICE, BIN_STEP, false);
@@ -337,147 +346,238 @@ export default function PoolPage() {
   return (
     <main>
       <Navbar />
-      <div className="wrap sanctuary">
-      <p className="eyebrow eyebrow-centered">Nesrt Vault · Solana Devnet</p>
-      <h1 className="tagline-boldo page-title">your liquidity pool</h1>
-      <p className="muted">
-        The shared nTSLA/USDC pool lives here for everyone. Your tokens,
-        your balances, and your buttons are yours alone.
-      </p>
-
-      {!connected ? (
-        <p className="muted">Connect Phantom to continue.</p>
-      ) : (
-        <div>
-          <h2 className="section-title">Your liquidity</h2>
-          <div className="cards">
-            <div className="card">
-              <span className="label">You supply (nTSLA)</span>
-              <strong className="mono">{shortKey(deriveAddressesSafe())}</strong>
-              <span className="fine">Receipt tokens from your vault position.</span>
-            </div>
-            <div className="card">
-              <span className="label">Paired with (your USDC)</span>
-              <strong className="mono">{quote ? `${shortKey(quote.mint)} · ${quote.amountUi}` : scanning ? "scanning…" : "—"}</strong>
-              <span className="fine">Auto-detected from your wallet (excludes TSLAx/nTSLA).</span>
-            </div>
-          </div>
-
-          <h2 className="section-title">How this pool works</h2>
-          <div className="facts-list">
-            <div className="card fact-row">
-              <div>
-                <h3>0.25% fee goes to you</h3>
-                <p>Every swap pays 0.25%, split across liquidity providers. Lower than stock-exchange spreads, and it lands directly in your position.</p>
-              </div>
-            </div>
-            <div className="card fact-row">
-              <div>
-                <h3>Bin step 25 sets the price grid</h3>
-                <p>Prices move in discrete bins 0.25% apart instead of a smooth curve. Your liquidity sits inside bins; trades hop bin to bin.</p>
-              </div>
-            </div>
-            <div className="card fact-row">
-              <div>
-                <h3>Your range can run out</h3>
-                <p>Seeding covers ±10 bins around 1.0. If price leaves your range you end up 100% in one token and stop earning until it returns. Withdraw and re-seed to follow it.</p>
-              </div>
-            </div>
-          </div>
-
-          <h2 className="section-title">Shared pool facts</h2>
-          <div className="cards">
-            <div className="card">
-              <span className="label">Pool parameters</span>
-              <strong>
-                0.25% fee · bin 25 · price 1.0
-              </strong>
-              <span className="fine">Fixed at creation, cannot be changed later.</span>
-            </div>
-            <div className="card">
-              <span className="label">Existing pair</span>
-              <strong>{existingPair ? shortKey(existingPair) : "none found"}</strong>
-            </div>
-          </div>
-
-          <div className="actions">
-            <button className="cta" onClick={() => void onCreate()} disabled={busy || !quote || !!existingPair}>
-              {busy ? "Working…" : existingPair ? "Pool already exists" : "Create pool (0.25% fee)"}
-            </button>
-            <button className="ghost" onClick={() => void scanQuote()} disabled={busy || scanning}>
-              Rescan wallet
-            </button>
-          </div>
-          {note ? <p className="fine">{note}</p> : null}
-
-          {shownPair ? (
-            <div className="card" style={{ marginTop: "1rem" }}>
-              <span className="label">Pool status</span>
-              <strong>{poolStatus ?? "Checking…"}</strong>
-              <span className="fine">nTSLA/USDC liquidity depth and LP controls live on the Meteora pool page.</span>
-            </div>
-          ) : null}
-
-          <div className="card" style={{ marginTop: "1rem" }}>
-            <span className="label">Who can trade here, honestly</span>
-            <p className="muted">
-              The pool is permissionless: anyone technical can quote and swap
-              against it with the SDK. But Meteora&apos;s devnet UI often fails
-              to resolve it, so in practice only Nesrt users get a working
-              door in today. There is no in-app swap yet, so trading means
-              using the Meteora pool page link above. On mainnet this inverts:
-              proper indexing plus aggregator routing would make the pair
-              reachable from every swap frontend.
+      <div className="shell page">
+        <header className="page-head">
+          <div>
+            <h1>Liquidity.</h1>
+            <p className="lede">
+              The nTSLA/USDC market. Add depth, earn fees, and let holders swap
+              without withdrawing.
             </p>
             <p className="fine">
-              Devnet reality check: no volume means no fees accrue. This pool
-              exists to prove the full loop (vault, earn, trade), not to earn.
+              This is a separate market from the vault lending route. Deposits here
+              do not earn borrowing yield.
             </p>
           </div>
+          <button
+            className="btn btn-secondary btn-sm"
+            onClick={() => void scanQuote()}
+            disabled={busy || scanning}
+          >
+            {scanning ? "Scanning" : "Rescan wallet"}
+          </button>
+        </header>
 
-          {shownPair ? (
-            <div className="card" style={{ marginTop: "1rem" }}>
-              <span className="label">LB pair address</span>
-              <strong className="mono">{shownPair}</strong>
-              <div className="actions">
-                <a
-                  className="ghost"
-                  style={{ textDecoration: "none", display: "inline-flex", alignItems: "center" }}
-                  href={`https://devnet.meteora.ag/dlmm/${shownPair}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Open on Meteora
-                </a>
-                <a
-                  className="ghost"
-                  style={{ textDecoration: "none", display: "inline-flex", alignItems: "center" }}
-                  href={`https://explorer.solana.com/address/${shownPair}?cluster=devnet`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  View on explorer
-                </a>
+        {!connected ? (
+          <section className="empty-state">
+            <h2>Connect a wallet to add liquidity.</h2>
+            <p>Your tokens and positions stay in your wallet.</p>
+          </section>
+        ) : (
+          <div className="pool-layout">
+            <section className="panel">
+              <div className="panel-head">
+                <h2>Your liquidity</h2>
+                <span className="fine">nTSLA/USDC</span>
               </div>
-              <p className="fine">
-                This pool is live and wired into the dashboard Trade card. Adding
-                more liquidity below opens a second position alongside any existing one.
-              </p>
-              <div className="actions">
-                <button className="cta" onClick={() => void onSeed()} disabled={busy}>
-                  {busy ? "Working…" : "Seed liquidity (10 USDC + 10 nTSLA)"}
+              <dl className="simple-list">
+                <div>
+                  <dt>You supply</dt>
+                  <dd>
+                    <strong className="mono">
+                      {ntslaBalance === null
+                        ? "Not available"
+                        : `${fmtAmount(ntslaBalance, 4)} nTSLA`}
+                    </strong>
+                    <span className="fine">Receipt tokens from your vault position.</span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Paired with</dt>
+                  <dd>
+                    <strong className="mono">
+                      {quote
+                        ? `${fmtAmount(quote.amountUi, 4)} ${shortAddress(quote.mint)}`
+                        : scanning
+                          ? "Scanning"
+                          : "Not found"}
+                    </strong>
+                    <span className="fine">
+                      Auto-detected from your wallet. TSLAx and nTSLA are excluded.
+                    </span>
+                  </dd>
+                </div>
+              </dl>
+            </section>
+
+            <section className="panel">
+              <div className="panel-head">
+                <h2>How this pool works</h2>
+              </div>
+              <dl className="terms terms-compact">
+                <div className="term-row">
+                  <dt>0.25% fee goes to you</dt>
+                  <dd>
+                    Every swap pays 0.25%, split across liquidity providers. It lands
+                    in your position.
+                  </dd>
+                </div>
+                <div className="term-row">
+                  <dt>Bin step 25 sets the price grid</dt>
+                  <dd>
+                    Prices move in discrete bins 0.25% apart instead of a smooth
+                    curve. Trades hop bin to bin.
+                  </dd>
+                </div>
+                <div className="term-row">
+                  <dt>Your range can run out</dt>
+                  <dd>
+                    Seeding covers 10 bins around 1.0. If price leaves the range you
+                    end up in one token and stop earning until it returns.
+                  </dd>
+                </div>
+              </dl>
+            </section>
+
+            <section className="panel">
+              <div className="panel-head">
+                <h2>Pool facts</h2>
+              </div>
+              <dl className="simple-list">
+                <div>
+                  <dt>Parameters</dt>
+                  <dd>
+                    <strong>0.25% fee, bin 25, price 1.0</strong>
+                    <span className="fine">Fixed at creation. It cannot be changed later.</span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Existing pair</dt>
+                  <dd>
+                    <strong className="mono">
+                      {existingPair ? shortAddress(existingPair) : "None found"}
+                    </strong>
+                    <span className="fine">Scanned from the DLMM program.</span>
+                  </dd>
+                </div>
+              </dl>
+            </section>
+
+            <section className="panel panel-actions">
+              <div>
+                <h2>Create the market</h2>
+                <p className="fine">
+                  Meteora&apos;s UI offers a 10% tier for unverified Devnet tokens.
+                  This page builds a 0.25% pool and asks Phantom to sign.
+                </p>
+              </div>
+              <div className="trade-actions">
+                <button
+                  className="btn btn-primary"
+                  onClick={() => void onCreate()}
+                  disabled={busy || !quote || !!existingPair}
+                >
+                  {busy ? "Working" : existingPair ? "Pool already exists" : "Create pool"}
+                </button>
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => void scanQuote()}
+                  disabled={busy || scanning}
+                >
+                  {scanning ? "Scanning" : "Rescan wallet"}
                 </button>
               </div>
-              <p className="fine">
-                Seeds a Spot position ±10 bins around the active price. Meteora&apos;s UI
-                can&apos;t load these tokens, so this page does it for your Phantom to sign
-                (2 approvals: bin arrays, then position).
+              {note ? <p className="fine note-line">{note}</p> : null}
+            </section>
+
+            {shownPair ? (
+              <section className="panel">
+                <div className="panel-head">
+                  <h2>Pool status</h2>
+                  <span className="data-label">{poolStatus ?? "Checking"}</span>
+                </div>
+                <p className="fine">
+                  nTSLA/USDC liquidity depth and LP controls live on the Meteora pool
+                  page.
+                </p>
+                <div className="venue-actions">
+                  <a
+                    className="btn btn-secondary btn-sm"
+                    href={`https://devnet.meteora.ag/dlmm/${shownPair}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open on Meteora
+                  </a>
+                  <a
+                    className="btn btn-ghost btn-sm"
+                    href={`https://explorer.solana.com/address/${shownPair}?cluster=devnet`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View on explorer
+                  </a>
+                </div>
+              </section>
+            ) : null}
+
+            <section className="prose-block">
+              <h2>Who can trade here, honestly</h2>
+              <p>
+                The pool is permissionless. Anyone technical can quote and swap
+                against it with the SDK. Meteora&apos;s Devnet UI often fails to
+                resolve it, so in practice Nesrt users are the working door today.
               </p>
-            </div>
-          ) : null}
-        </div>
-      )}
-      <ToastStack toasts={toasts} onDismiss={dismiss} />
+              <p className="fine">
+                Devnet reality check: no volume means no fees accrue. This pool exists
+                to prove the full loop, not to promise income.
+              </p>
+            </section>
+
+            {shownPair ? (
+              <section className="panel">
+                <div className="panel-head">
+                  <h2>LB pair</h2>
+                  <span className="data-label">Devnet</span>
+                </div>
+                <p className="mono pair-address">{shownPair}</p>
+                <div className="venue-actions">
+                  <a
+                    className="btn btn-secondary btn-sm"
+                    href={`https://devnet.meteora.ag/dlmm/${shownPair}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open on Meteora
+                  </a>
+                  <a
+                    className="btn btn-ghost btn-sm"
+                    href={`https://explorer.solana.com/address/${shownPair}?cluster=devnet`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View on explorer
+                  </a>
+                </div>
+                <p className="fine">
+                  This pool is live and wired into the Statement trade section. Adding
+                  liquidity below opens a second position alongside any existing one.
+                </p>
+                <div className="trade-actions">
+                  <button className="btn btn-primary" onClick={() => void onSeed()} disabled={busy}>
+                    {busy ? "Working" : "Seed 10 USDC + 10 nTSLA"}
+                  </button>
+                </div>
+                <p className="fine">
+                  Seeds a Spot position 10 bins around the active price. Meteora&apos;s
+                  UI cannot load these tokens, so this page builds it for Phantom to
+                  sign. Two approvals: bin arrays, then position.
+                </p>
+              </section>
+            ) : null}
+          </div>
+        )}
+        <ToastStack toasts={toasts} onDismiss={dismiss} />
       </div>
     </main>
   );
@@ -496,16 +596,4 @@ function resolveDLMM(mod: unknown): {
   const cls = (m.default ?? m.DLMM) as never;
   if (!cls) throw new Error("DLMM SDK failed to load. Refresh and try again.");
   return cls as never;
-}
-
-function deriveAddressesSafe(): string {
-  try {
-    return deriveAddresses().receiptMint.toBase58();
-  } catch {
-    return "not configured";
-  }
-}
-
-function shortKey(key: string): string {
-  return key.length > 12 ? `${key.slice(0, 4)}...${key.slice(-4)}` : key;
 }

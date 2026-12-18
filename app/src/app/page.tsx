@@ -2,38 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import ClaimLine from "@/components/ClaimLine";
+import ClaimCard from "@/components/ClaimCard";
 import Navbar from "@/components/Navbar";
+import { claimSteps } from "../claim";
 import { fmtAmount, fmtPct } from "../format";
 import { fetchPoolSnapshot, type PoolSnapshot } from "../yield";
-
-const claim = [
-  {
-    label: "Your stock",
-    value: "TSLAx",
-    note: "The stock stays yours.",
-  },
-  {
-    label: "Receipt",
-    value: "nTSLA",
-    note: "Proof of the claim.",
-  },
-  {
-    label: "Lending market",
-    value: "External venue",
-    note: "Nesrt routes it.",
-  },
-  {
-    label: "Yield",
-    value: "Borrower interest",
-    note: "Variable, not fixed.",
-  },
-  {
-    label: "Withdraw",
-    value: "Your wallet",
-    note: "When you choose.",
-  },
-];
 
 const faqs = [
   {
@@ -54,7 +27,7 @@ const faqs = [
   },
   {
     q: "Does Nesrt own the lending venue?",
-    a: "No. The lending venue belongs to an external platform. Nesrt is the routing and receipt layer. The claim line shows the route so you can see where the stock goes.",
+    a: "No. The lending venue belongs to an external platform. Nesrt is the routing and receipt layer. The position card shows the route so you can see where the stock goes.",
   },
   {
     q: "Is this real money?",
@@ -84,6 +57,33 @@ export default function Landing() {
 
   const vaulted = snapshot ? Number(snapshot.totalDepositsBase) / 1_000_000 : null;
   const yieldAccrued = snapshot ? Number(snapshot.yieldAccruedBase) / 1_000_000 : null;
+  const claimMetrics = [
+    {
+      label: "Pool yield",
+      value: poolState === "reading" ? "Reading" : snapshot ? fmtPct(snapshot.apyPct) : "Unavailable",
+      note: "Since inception, variable",
+    },
+    {
+      label: "Vaulted",
+      value:
+        poolState === "reading"
+          ? "Reading"
+          : snapshot && vaulted !== null
+            ? `${fmtAmount(vaulted, 4)} TSLAx`
+            : "Unavailable",
+      note: "Total deposits",
+    },
+    {
+      label: "Yield accrued",
+      value:
+        poolState === "reading"
+          ? "Reading"
+          : snapshot && yieldAccrued !== null
+            ? `${fmtAmount(yieldAccrued, 4)} TSLAx`
+            : "Unavailable",
+      note: "Borrower interest",
+    },
+  ];
 
   return (
     <main>
@@ -107,94 +107,62 @@ export default function Landing() {
           <p className="fine">Devnet. Mock TSLAx. Real on-chain mechanics.</p>
         </div>
 
-        <div className="hero-claim">
-          <div className="hero-claim-head">
-            <span className="data-label">The claim</span>
-            <span className="fine">One position, five stations</span>
-          </div>
-          <ClaimLine stations={claim} />
-          <div className="live-line">
-            {poolState === "reading" ? (
-              <span className="fine">Reading the pool.</span>
-            ) : snapshot ? (
-              <>
-                <div className="live-line-row">
-                  <span className="data-label">Pool yield since inception</span>
-                  <strong className="mono">{fmtPct(snapshot.apyPct)}</strong>
-                </div>
-                <div className="live-line-row">
-                  <span className="data-label">Vaulted</span>
-                  <strong className="mono">{fmtAmount(vaulted, 4)} TSLAx</strong>
-                </div>
-                <div className="live-line-row">
-                  <span className="data-label">Yield accrued</span>
-                  <strong className="mono">{fmtAmount(yieldAccrued, 4)} TSLAx</strong>
-                </div>
-                <p className="fine">
-                  Pool yield is not annualized. It moves with borrower demand.
-                </p>
-              </>
-            ) : (
-              <span className="fine">
-                Live pool data is unavailable. This is a Devnet deployment.
-              </span>
-            )}
-          </div>
-        </div>
+        <ClaimCard
+          className="hero-claim"
+          title="Put idle stock to work."
+          intro="Deposit stock. Nesrt routes it to external vaults. Borrowers pay interest. Withdraw whenever you choose."
+          steps={claimSteps}
+          metrics={claimMetrics}
+          footer={
+            snapshot
+              ? "Live Devnet pool data. Pool yield is not annualized and moves with borrower demand."
+              : "Live pool data is unavailable right now. This is a Devnet deployment."
+          }
+        />
       </section>
 
       <section id="how" className="section">
         <div className="shell">
           <div className="section-head">
-            <h2>One claim, five stations.</h2>
+            <h2>Four steps. One claim.</h2>
             <p className="lede">
-              The stock enters the vault. A receipt proves the claim. Nesrt routes it
-              to a lending market. Yield accrues. You withdraw.
+              The stock enters Nesrt. It is routed to external vaults. Borrowers pay
+              interest. You keep the claim and withdraw when you choose.
             </p>
           </div>
           <div className="route-list">
             <div className="route-row">
               <div>
-                <h3>Deposit the stock</h3>
+                <h3>Deposit idle stock</h3>
                 <p>
-                  You deposit TSLAx in one transaction. You do not sell it and you do
-                  not hand over the claim.
+                  Move TSLAx into Nesrt in one transaction. The stock stays yours.
                 </p>
               </div>
             </div>
             <div className="route-row">
               <div>
-                <h3>Receive the receipt</h3>
+                <h3>Route to external vaults</h3>
                 <p>
-                  nTSLA is minted to your wallet. Its amount stays fixed. Its
-                  redemption value grows as yield accrues.
-                </p>
-              </div>
-            </div>
-            <div className="route-row">
-              <div>
-                <h3>Route to lending</h3>
-                <p>
-                  Nesrt routes the stock to an external lending venue as collateral.
+                  Nesrt supplies the stock to an external lending venue as collateral.
                   Nesrt does not own that venue.
                 </p>
               </div>
             </div>
             <div className="route-row">
               <div>
-                <h3>Borrowers pay yield</h3>
+                <h3>Earn borrower interest</h3>
                 <p>
-                  Borrower interest raises the value of each nTSLA. The return is
+                  Borrowers pay interest to borrow against the stock. The return is
                   variable. It is not a fixed APY.
                 </p>
               </div>
             </div>
             <div className="route-row">
               <div>
-                <h3>Withdraw the claim</h3>
+                <h3>Withdraw anytime</h3>
                 <p>
-                  Withdraw to your wallet when you choose. The fee is 10% of yield.
-                  Principal is returned in full.
+                  Take the stock back to your wallet when you choose. The fee is 10% of
+                  yield. Principal is returned in full.
                 </p>
               </div>
             </div>

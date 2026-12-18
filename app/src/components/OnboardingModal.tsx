@@ -44,35 +44,52 @@ export default function OnboardingModal({
 
   return (
     <div className="modal-backdrop">
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
-        <span className="data-label">Devnet</span>
-        <h2 id="onboarding-title">Mock stock. Real mechanics.</h2>
-        <p>
-          TSLAx has no value. The vault, the receipt, the lending route, the oracle
-          checks, and the fee math are real.
+      <div
+        className="modal onboarding-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="onboarding-title"
+      >
+        <h2 id="onboarding-title" className="onboarding-title">
+          <span>Mock stock.</span> <span>Real mechanics.</span>
+        </h2>
+        <p className="onboarding-lede">
+          <span className="onboarding-badge">Devnet</span> You are on a test
+          network. TSLAx has no value. The custody, routing, oracle checks, and fee
+          math are real.
         </p>
-        <dl className="terms terms-compact">
-          <div className="term-row">
-            <dt>Your wallet stays the owner</dt>
-            <dd>Nesrt never takes custody of your keys.</dd>
-          </div>
-          <div className="term-row">
-            <dt>nTSLA is the receipt</dt>
-            <dd>The amount stays fixed. The redemption value grows.</dd>
-          </div>
-          <div className="term-row">
-            <dt>The fee is 10% of yield</dt>
-            <dd>Principal is returned in full.</dd>
-          </div>
-        </dl>
+
+        <ul className="onboarding-facts">
+          <li>
+            <strong>Your wallet stays the owner</strong>
+            <span>Nesrt never takes custody of your keys.</span>
+          </li>
+          <li>
+            <strong>Yield is variable</strong>
+            <span>Borrower demand sets the return. It is not a fixed APY.</span>
+          </li>
+          <li>
+            <strong>The fee is 10% of yield</strong>
+            <span>Principal is returned in full.</span>
+          </li>
+        </ul>
+
         <div className="modal-actions">
-          <button className="btn btn-primary" disabled={busy} onClick={() => void fund()}>
+          <button
+            className="btn btn-primary onboarding-primary"
+            disabled={busy}
+            onClick={() => void fund()}
+          >
             {busy ? "Funding" : "Fund test wallet"}
           </button>
-          <button className="btn btn-secondary" onClick={onClose}>
+          <button className="btn btn-ghost onboarding-skip" onClick={onClose}>
             Skip for now
           </button>
         </div>
+
+        <p className="onboarding-note">
+          Adds test TSLAx and a little SOL on Devnet. No real value.
+        </p>
         {note ? <p className="form-note form-note--error">{note}</p> : null}
       </div>
     </div>

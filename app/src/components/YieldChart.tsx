@@ -106,9 +106,10 @@ export default function YieldChart({ profit }: { profit: number | null }) {
             />
             <Tooltip
               contentStyle={{
-                background: "var(--panel)",
-                border: "1px solid var(--rule)",
-                borderRadius: 0,
+                background: "var(--panel-2)",
+                border: "none",
+                borderRadius: 12,
+                boxShadow: "0 18px 44px rgba(0, 0, 0, 0.4)",
                 color: "var(--ink)",
                 fontFamily: "var(--font-code)",
                 fontSize: 12,

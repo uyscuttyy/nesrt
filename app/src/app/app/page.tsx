@@ -4,12 +4,13 @@ import { useAnchorWallet } from "@solana/wallet-adapter-react";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { PublicKey } from "@solana/web3.js";
 import { useEffect, useState } from "react";
+import { claimSteps } from "../../claim";
 import { TSLAX_MINT } from "../../config";
 import { friendlyError } from "../../errors";
 import { recordFlow } from "../../flows";
 import { fmtAmount, fmtPct } from "../../format";
 import { buildDepositTx, buildWithdrawTx, toBaseUnits, toUiAmount } from "../../vault";
-import ClaimLine from "@/components/ClaimLine";
+import ClaimCard from "@/components/ClaimCard";
 import Navbar from "@/components/Navbar";
 import OnboardingModal from "@/components/OnboardingModal";
 import JupiterZapModal from "@/components/JupiterZapModal";
@@ -254,43 +255,29 @@ export default function PositionPage() {
 
   const show = (value: string, fallback = "Not connected") => (connected ? value : fallback);
 
-  const claimStations = [
+  const claimMetrics = [
     {
-      label: "Your stock",
-      value: show(
-        walletTslax !== null ? `${fmtAmount(walletTslax, 4)} TSLAx` : "Not available",
-        "No wallet"
-      ),
-      note: "Wallet balance",
+      label: "Pool yield",
+      value: apy !== null ? fmtPct(apy) : "Not available",
+      note: "Since inception, variable",
     },
     {
-      label: "Receipt",
-      value: show(
-        ntsla !== null ? `${fmtAmount(ntsla, 4)} nTSLA` : "No position",
-        "No receipt"
-      ),
-      note: "Proof of claim",
+      label: "Vaulted",
+      value: !connected
+        ? "No wallet"
+        : redeemable !== null
+          ? `${fmtAmount(redeemable, 4)} TSLAx`
+          : "No position",
+      note: connected ? "Current redemption value" : "Wallet not connected",
     },
     {
-      label: "Lending market",
-      value: "Mock lender",
-      note: "Devnet venue",
-    },
-    {
-      label: "Yield",
-      value: show(
-        apy !== null ? fmtPct(apy) : "Not available",
-        "No yield"
-      ),
-      note: "Since inception",
-    },
-    {
-      label: "Withdraw",
-      value: show(
-        netIfWithdrawn !== null ? `${fmtAmount(netIfWithdrawn, 4)} TSLAx` : "Not available",
-        "No withdrawal"
-      ),
-      note: "Estimated net",
+      label: "Yield accrued",
+      value: !connected
+        ? "No wallet"
+        : estimatedYield !== null
+          ? `${fmtAmount(estimatedYield, 4)} TSLAx`
+          : "No yield",
+      note: "Estimated share of yield",
     },
   ];
 
@@ -340,7 +327,8 @@ export default function PositionPage() {
           <div>
             <h1>Your position.</h1>
             <p className="lede">
-              The stock stays yours. nTSLA is the receipt. Withdraw when you choose.
+              The stock stays yours. Nesrt routes it to external vaults, and you
+              withdraw when you choose.
             </p>
           </div>
           {connected ? (
@@ -350,7 +338,18 @@ export default function PositionPage() {
           ) : null}
         </header>
 
-        <ClaimLine stations={claimStations} />
+        <ClaimCard
+          wide
+          title="How your position works."
+          intro="Your stock stays yours. Nesrt routes it to external vaults. Borrowers pay interest. You withdraw when you choose."
+          steps={claimSteps}
+          metrics={claimMetrics}
+          footer={
+            connected
+              ? "Live values from your wallet and the Devnet pool."
+              : "Connect a wallet to see your live position."
+          }
+        />
 
         {!connected ? (
           <section className="empty-state">

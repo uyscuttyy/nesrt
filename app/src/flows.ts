@@ -4,8 +4,8 @@
  * Cost-basis ledger for true profit display.
  * profit = current vaulted value + total withdrawn − total deposited.
  * Without this, deposits look like profit (the old chart bug).
- * Stored per wallet; first run baselines at the current position so
- * profit starts at 0 "since tracking started" instead of going negative.
+ * Stored per wallet; first run baselines at current principal so the
+ * accrued yield is visible and a deposit never appears as a loss.
  */
 
 export type Flows = { inp: string; out: string; since: number };
@@ -38,15 +38,33 @@ export function recordFlow(owner: string, dir: "in" | "out", amountBase: bigint)
   }
 }
 
-/** First run with an existing position: baseline cost = current position. */
-export function ensureBaseline(owner: string, positionBase: bigint): void {
+/** First run with an existing position: baseline cost = current principal. */
+export function ensureBaseline(owner: string, principalBase: bigint): void {
   try {
     if (!localStorage.getItem(key(owner))) {
       localStorage.setItem(
         key(owner),
-        JSON.stringify({ inp: positionBase.toString(), out: "0", since: Date.now() } as Flows)
+        JSON.stringify({ inp: principalBase.toString(), out: "0", since: Date.now() } as Flows)
       );
     }
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * No withdrawals means cost basis equals on-chain principal. Normalize old
+ * ledgers here so a historical double-counted deposit cannot show a fake loss.
+ */
+export function reconcileFlows(owner: string, principalBase: bigint): void {
+  try {
+    const f = loadFlows(owner);
+    if (!f || f.out !== "0") return;
+    if (BigInt(f.inp) === principalBase) return;
+    localStorage.setItem(
+      key(owner),
+      JSON.stringify({ ...f, inp: principalBase.toString() })
+    );
   } catch {
     /* ignore */
   }

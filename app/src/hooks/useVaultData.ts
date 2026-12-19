@@ -9,7 +9,7 @@ import { TSLAX_MINT } from "../config";
 import { fetchPoolSnapshot, PoolSnapshot } from "../yield";
 import { fetchVaultHistory, VaultEvent } from "../history";
 import { friendlyError } from "../errors";
-import { ensureBaseline, profitUi } from "../flows";
+import { ensureBaseline, profitUi, reconcileFlows } from "../flows";
 import { deriveAddresses, toUiAmount, tokenBalance } from "../vault";
 import { isMobileBrowser } from "../wallet";
 import { useToasts } from "@/components/Toasts";
@@ -115,8 +115,17 @@ export function useVaultData() {
       : null;
 
   const ownerKey = publicKey?.toBase58() ?? null;
-  if (ownerKey && balances.ntsla !== null && rate !== null && rate > 0) {
-    ensureBaseline(ownerKey, BigInt(Math.floor(toUiAmount(balances.ntsla) * rate * 10 ** 6)));
+  const totalShares = pool ? Number(pool.totalSharesBase) : 0;
+  const principalPerShare =
+    pool && totalShares > 0 ? Number(pool.totalDepositsBase) / totalShares : null;
+  const principalValue =
+    balances.ntsla !== null && principalPerShare !== null
+      ? toUiAmount(balances.ntsla) * principalPerShare
+      : null;
+  if (ownerKey && principalValue !== null && rate !== null && rate > 0) {
+    const principalBase = BigInt(Math.floor(principalValue * 10 ** 6));
+    ensureBaseline(ownerKey, principalBase);
+    reconcileFlows(ownerKey, principalBase);
   }
   const { profit } = profitUi(positionValue, ownerKey);
 

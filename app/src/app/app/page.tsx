@@ -100,8 +100,6 @@ export default function PositionPage() {
       const { sig } = await build();
       await confirmSig(sig);
       setAmount("");
-      await refresh();
-      await refreshHistory();
       if (flow && publicKey && before !== null) {
         try {
           const afterAcc = await connection.getTokenAccountBalance(
@@ -117,6 +115,8 @@ export default function PositionPage() {
           /* balance read failed, profit falls back gracefully */
         }
       }
+      await refresh();
+      await refreshHistory();
     } catch (e) {
       const msg = e instanceof Error ? e.message : "";
       const transient =

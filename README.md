@@ -4,7 +4,7 @@
 
 Nesrt is a single-asset yield vault for tokenized equities on Solana. Deposit `TSLAx`, receive a liquid `nTSLA` receipt, and withdraw principal plus any yield when the vault is open. Nesrt takes **10% of yield only** — never a slice of principal.
 
-[**Live app**](https://nesrt-mu.vercel.app) · [Architecture](docs/architecture.md) · [Product notes](docs/prd.md) · [Runbook](docs/runbook.md) · [Engineering log](docs/handoff.md)
+[**Live app**](https://nesrt.vercel.app) · [Architecture](docs/architecture.md) · [Product notes](docs/prd.md) · [Runbook](docs/runbook.md) · [Engineering log](docs/handoff.md)
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg) ![Network: Solana Devnet](https://img.shields.io/badge/network-Solana%20Devnet-brightgreen) ![Tests: 8/8](https://img.shields.io/badge/tests-8%2F8-success) ![Status: live on Devnet](https://img.shields.io/badge/status-live%20on%20Devnet-success)
 
@@ -34,7 +34,7 @@ Nesrt is deliberately narrow. It is **not** a DEX, an order book, a borrowing in
 
 ## Try it
 
-**Devnet only.** Open [nesrt-mu.vercel.app](https://nesrt-mu.vercel.app) with a Solana wallet set to **Devnet**. The faucet mints test assets; they cannot be sold or redeemed for real money.
+**Devnet only.** Open [nesrt.vercel.app](https://nesrt.vercel.app) with a Solana wallet set to **Devnet**. The faucet mints test assets; they cannot be sold or redeemed for real money.
 
 1. **Connect.** Desktop uses the Phantom browser extension. On iPhone or Android, **Connect** opens Nesrt inside Phantom's in-app browser, where the wallet session lives.
 2. **Get test funds.** Click **Get test TSLAx** on `/app`. The faucet mints **100 TSLAx**, creates the token account if needed, and tops the wallet up to **0.01 SOL** for fees.

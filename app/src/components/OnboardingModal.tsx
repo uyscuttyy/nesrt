@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useConnection, useWallet } from "@solana/wallet-adapter-react";
+import { useWallet } from "@solana/wallet-adapter-react";
 
 export default function OnboardingModal({
   onFunded,
@@ -10,7 +10,6 @@ export default function OnboardingModal({
   onFunded: () => void;
   onClose: () => void;
 }) {
-  const { connection } = useConnection();
   const { publicKey } = useWallet();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -20,12 +19,6 @@ export default function OnboardingModal({
     setBusy(true);
     setNote("");
     try {
-      try {
-        const sig = await connection.requestAirdrop(publicKey, 1_000_000_000);
-        await connection.confirmTransaction(sig, "confirmed").catch(() => null);
-      } catch {
-        /* SOL airdrop is best-effort and often rate-limited */
-      }
       const res = await fetch("/api/faucet", {
         method: "POST",
         headers: { "content-type": "application/json" },

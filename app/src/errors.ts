@@ -24,8 +24,14 @@ export function friendlyError(e: unknown): string {
   if (/user rejected|rejected the request|denied/i.test(msg)) {
     return "Transaction rejected in your wallet. Nothing moved.";
   }
+  if (/confirmation timed out/i.test(msg)) {
+    return "The network confirmed slowly. Check your wallet before trying again.";
+  }
+  if (/no record of a prior credit|accountnotfound|account not found/i.test(msg)) {
+    return "This wallet needs SOL for fees. Use Get test TSLAx to top up.";
+  }
   if (/insufficient funds|insufficient lamports|0x1\b/i.test(msg)) {
-    return "Not enough SOL for fees. Use the faucet below to top up.";
+    return "Not enough balance for this action. Check your TSLAx and SOL.";
   }
   if (/insufficient/i.test(msg)) {
     return "Insufficient balance for this action.";

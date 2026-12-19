@@ -104,8 +104,11 @@ export function useVaultData() {
 
   const rate = pool?.rate ?? null;
   const apy = pool?.apyPct ?? null;
+  const hasPosition = connected && balances.ntsla !== null && balances.ntsla > 0n;
   const positionValue =
-    balances.ntsla !== null && rate !== null ? toUiAmount(balances.ntsla) * rate : null;
+    hasPosition && balances.ntsla !== null && rate !== null
+      ? toUiAmount(balances.ntsla) * rate
+      : null;
   const totalValue =
     positionValue !== null
       ? positionValue + (balances.tslax !== null ? toUiAmount(balances.tslax) : 0)
@@ -123,6 +126,7 @@ export function useVaultData() {
     publicKey,
     sendTransaction,
     balances,
+    hasPosition,
     pool,
     rate,
     apy,

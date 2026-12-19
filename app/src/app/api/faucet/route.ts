@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { Connection, Keypair, PublicKey } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey, SystemProgram } from "@solana/web3.js";
 import {
   createAssociatedTokenAccountInstruction,
   createMintToInstruction,
@@ -7,6 +7,7 @@ import {
 } from "@solana/spl-token";
 
 const AMOUNT_BASE = 100_000_000; // 100 TSLAx, 6 decimals
+const SOL_TOPUP_LAMPORTS = 10_000_000; // 0.01 SOL for fees + receipt account rent
 
 function faucetKeypair(): Keypair {
   const raw = process.env.TSLAX_FAUCET_KEYPAIR;
@@ -14,7 +15,7 @@ function faucetKeypair(): Keypair {
   return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(raw)));
 }
 
-/** Devnet-only faucet: mints mock TSLAx to the caller's wallet. */
+/** Devnet-only faucet: tops up SOL and mints mock TSLAx to the caller's wallet. */
 export async function POST(req: Request) {
   try {
     const { owner } = (await req.json()) as { owner?: string };
@@ -25,8 +26,21 @@ export async function POST(req: Request) {
     const connection = new Connection(rpc, "confirmed");
     const faucet = faucetKeypair();
     const ata = getAssociatedTokenAddressSync(mint, ownerKey);
+    const [ataInfo, ownerLamports] = await Promise.all([
+      connection.getAccountInfo(ata),
+      connection.getBalance(ownerKey).catch(() => 0),
+    ]);
     const tx = new (await import("@solana/web3.js")).Transaction();
-    if (!(await connection.getAccountInfo(ata))) {
+    if (ownerLamports < SOL_TOPUP_LAMPORTS) {
+      tx.add(
+        SystemProgram.transfer({
+          fromPubkey: faucet.publicKey,
+          toPubkey: ownerKey,
+          lamports: SOL_TOPUP_LAMPORTS - ownerLamports,
+        })
+      );
+    }
+    if (!ataInfo) {
       tx.add(createAssociatedTokenAccountInstruction(faucet.publicKey, ata, ownerKey, mint));
     }
     tx.add(createMintToInstruction(mint, ata, faucet.publicKey, AMOUNT_BASE));
@@ -34,10 +48,23 @@ export async function POST(req: Request) {
     tx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
     tx.sign(faucet);
     const sig = await connection.sendRawTransaction(tx.serialize());
-    const confirmation = await connection.confirmTransaction(sig, "confirmed");
-    if (confirmation.value.err) {
-      throw new Error(`Faucet transaction failed on-chain: ${JSON.stringify(confirmation.value.err)}`);
+    let confirmed = false;
+    for (let i = 0; i < 20; i += 1) {
+      const status = (await connection.getSignatureStatuses([sig])).value[0];
+      if (status?.err) {
+        throw new Error(`Faucet transaction failed on-chain: ${JSON.stringify(status.err)}`);
+      }
+      if (
+        status &&
+        (status.confirmationStatus === "confirmed" ||
+          status.confirmationStatus === "finalized")
+      ) {
+        confirmed = true;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 700));
     }
+    if (!confirmed) throw new Error("Faucet transaction confirmation timed out.");
     return NextResponse.json({ signature: sig });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Faucet failed.";

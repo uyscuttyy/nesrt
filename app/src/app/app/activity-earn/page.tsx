@@ -16,6 +16,7 @@ export default function StatementPage() {
   const {
     connected,
     balances,
+    hasPosition,
     pool,
     rate,
     apy,
@@ -44,34 +45,22 @@ export default function StatementPage() {
     advanced = null;
   }
 
+  const profitValue = hasPosition ? profit : 0;
   const profitText =
-    profit === null
-      ? "Not available"
-      : `${profit >= 0 ? "+" : ""}${fmtAmount(profit, 6)} TSLAx`;
+    profitValue === null || !Number.isFinite(profitValue)
+      ? "+0.000000 TSLAx"
+      : `${profitValue >= 0 ? "+" : ""}${fmtAmount(profitValue, 6)} TSLAx`;
 
   const rows = [
     {
       label: "Position value",
-      value: positionValue === null ? "Not available" : `${fmtAmount(positionValue, 6)} TSLAx`,
-      note: "Vaulted nTSLA at the current rate. Wallet balance not included.",
+      value: hasPosition
+        ? `${fmtAmount(positionValue ?? 0, 6)} TSLAx`
+        : "0.000000 TSLAx",
     },
-    {
-      label: "Profit earned",
-      value: profitText,
-      note: "Position plus withdrawn minus deposited. Deposits never count as profit.",
-    },
-    {
-      label: "Pool yield",
-      value: fmtPct(apy),
-      note: pool
-        ? `${fmtAmount(toUiAmount(pool.yieldAccruedBase), 6)} TSLAx accrued on ${fmtAmount(toUiAmount(pool.totalDepositsBase), 6)} TSLAx deposited.`
-        : "Live pool data is unavailable.",
-    },
-    {
-      label: "Treasury fee",
-      value: "10% of yield",
-      note: "Taken at withdrawal. Principal is returned in full.",
-    },
+    { label: "Profit earned", value: profitText },
+    { label: "Pool yield", value: hasPosition ? fmtPct(apy ?? 0) : "0.00%" },
+    { label: "Treasury fee", value: "10% of yield" },
   ];
 
   return (
@@ -117,33 +106,37 @@ export default function StatementPage() {
             </div>
 
             {tab === "earn" ? (
-              <div className="statement-layout">
-                <Statement
-                  title="Earn statement"
-                  meta="Pool yield is not annualized"
-                  rows={rows}
-                  foot="The receipt amount stays fixed. Redemption value grows as borrower interest raises the exchange rate."
-                />
-                <div className="chart-block">
-                  <YieldChart profit={profit} />
+              hasPosition ? (
+                <div className="statement-layout">
+                  <Statement
+                    title="Earn statement"
+                    meta="Pool yield is not annualized"
+                    rows={rows}
+                    foot="The receipt amount stays fixed. Redemption value grows as borrower interest raises the exchange rate."
+                  />
+                  <div className="chart-block">
+                    <YieldChart profit={profit} />
+                  </div>
+                  <section className="prose-block">
+                    <h2>How yield works</h2>
+                    <p>
+                      Borrower interest is dripped into the pool and raises the price of
+                      every share. One nTSLA redeems for more TSLAx over time. The current
+                      exchange rate is{" "}
+                      <span className="mono">
+                        {rate === null ? "Not available" : `${rate.toFixed(6)} TSLAx per nTSLA`}
+                      </span>
+                      .
+                    </p>
+                    <p className="fine">
+                      On Devnet, drips are simulated borrow interest posted by the protocol
+                      crank. On a live market, real borrower interest fills the same slot.
+                    </p>
+                  </section>
                 </div>
-                <section className="prose-block">
-                  <h2>How yield works</h2>
-                  <p>
-                    Borrower interest is dripped into the pool and raises the price of
-                    every share. One nTSLA redeems for more TSLAx over time. The current
-                    exchange rate is{" "}
-                    <span className="mono">
-                      {rate === null ? "Not available" : `${rate.toFixed(6)} TSLAx per nTSLA`}
-                    </span>
-                    .
-                  </p>
-                  <p className="fine">
-                    On Devnet, drips are simulated borrow interest posted by the protocol
-                    crank. On a live market, real borrower interest fills the same slot.
-                  </p>
-                </section>
-              </div>
+              ) : (
+                <Statement title="Earn statement" rows={rows} />
+              )
             ) : (
               <div className="statement-layout">
                 <TradeRow />

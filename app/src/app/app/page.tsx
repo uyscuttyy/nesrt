@@ -27,6 +27,7 @@ export default function PositionPage() {
     publicKey,
     sendTransaction,
     balances,
+    hasPosition,
     pool,
     positionValue,
     apy,
@@ -64,6 +65,30 @@ export default function PositionPage() {
     setShowOnboarding(false);
   }
 
+  async function confirmSig(sig: string): Promise<void> {
+    const started = Date.now();
+    while (Date.now() - started < 30_000) {
+      try {
+        const { value } = await connection.getSignatureStatuses([sig]);
+        const status = value[0];
+        if (status?.err) {
+          throw new Error(`Transaction failed on-chain: ${JSON.stringify(status.err)}`);
+        }
+        if (
+          status &&
+          (status.confirmationStatus === "confirmed" ||
+            status.confirmationStatus === "finalized")
+        ) {
+          return;
+        }
+      } catch (e) {
+        if (e instanceof Error && /failed on-chain/i.test(e.message)) throw e;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+    }
+    throw new Error("Confirmation timed out. Check your wallet before retrying.");
+  }
+
   async function submit(
     build: () => Promise<{ sig: string }>,
     flow?: "deposit" | "withdraw",
@@ -73,10 +98,7 @@ export default function PositionPage() {
     setBusy(true);
     try {
       const { sig } = await build();
-      const confirmation = await connection.confirmTransaction(sig, "confirmed");
-      if (confirmation.value.err) {
-        throw new Error(`Transaction failed on-chain: ${JSON.stringify(confirmation.value.err)}`);
-      }
+      await confirmSig(sig);
       setAmount("");
       await refresh();
       await refreshHistory();
@@ -99,8 +121,8 @@ export default function PositionPage() {
       const msg = e instanceof Error ? e.message : "";
       const transient =
         retries > 0 &&
-        !/confirm/i.test(msg) &&
-        (/blockhash|expired|timeout|429|rate.?limit|simulation failed|failed to fetch|not found|stale/i.test(msg));
+        !/confirm|after signing/i.test(msg) &&
+        (/blockhash|expired|stale/i.test(msg));
       if (transient) {
         await new Promise((r) => setTimeout(r, 1200));
         setBusy(false);
@@ -112,18 +134,36 @@ export default function PositionPage() {
     }
   }
 
-  function onDeposit() {
+  async function onDeposit() {
     if (!publicKey || !anchorWallet) return;
     const parsed = Number(amount);
     if (!Number.isFinite(parsed) || parsed <= 0) {
       push("Enter an amount greater than zero.");
       return;
     }
+    const base = toBaseUnits(parsed);
+    if (base <= 0n) {
+      push("That amount is too small to deposit.");
+      return;
+    }
+    if (balances.tslax === null || balances.tslax === 0n) {
+      push("Get test TSLAx before depositing.");
+      return;
+    }
+    if (base > balances.tslax) {
+      push("You do not have enough TSLAx for this deposit.");
+      return;
+    }
+    const lamports = await connection.getBalance(publicKey).catch(() => null);
+    if (lamports !== null && lamports < 5_000_000) {
+      push("Not enough SOL for fees. Use Get test TSLAx to top up.");
+      return;
+    }
     void submit(async () => {
       const { tx, extraSigners } = await buildDepositTx(
         connection,
         publicKey,
-        toBaseUnits(parsed)
+        base
       );
       tx.feePayer = publicKey;
       tx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
@@ -207,7 +247,7 @@ export default function PositionPage() {
       });
       const body = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(body.error ?? "TSLAx faucet failed.");
-      push("100 test TSLAx minted to your wallet.");
+      push("100 test TSLAx and a little SOL added to your wallet.");
       await refresh();
     } catch (e) {
       push(friendlyError(e));
@@ -235,8 +275,12 @@ export default function PositionPage() {
   const depositAmount = Number(amount);
   const depositValid =
     amount.trim() !== "" && Number.isFinite(depositAmount) && depositAmount > 0;
+  const sharesPerTslax =
+    pool && totalShares > 0 && Number(pool.totalDepositsBase) > 0
+      ? totalShares / Number(pool.totalDepositsBase)
+      : null;
   const receiptEstimate =
-    depositValid && rate !== null && rate > 0 ? depositAmount / rate : null;
+    depositValid && sharesPerTslax !== null ? depositAmount * sharesPerTslax : null;
 
   const withdrawAmount =
     amount.trim() === "" ? positionValue : Number(amount);
@@ -253,71 +297,56 @@ export default function PositionPage() {
         })()
       : null;
 
-  const show = (value: string, fallback = "Not connected") => (connected ? value : fallback);
-
   const claimMetrics = [
     {
       label: "Pool yield",
-      value: apy !== null ? fmtPct(apy) : "Not available",
-      note: "Since inception, variable",
+      value: hasPosition && apy !== null ? fmtPct(apy) : "0.00%",
+      note: hasPosition ? "Since inception, variable" : undefined,
     },
     {
       label: "Vaulted",
-      value: !connected
-        ? "No wallet"
-        : redeemable !== null
+      value:
+        hasPosition && redeemable !== null
           ? `${fmtAmount(redeemable, 4)} TSLAx`
-          : "No position",
-      note: connected ? "Current redemption value" : "Wallet not connected",
+          : "0.0000 TSLAx",
+      note: hasPosition ? "Current redemption value" : undefined,
     },
     {
       label: "Yield accrued",
-      value: !connected
-        ? "No wallet"
-        : estimatedYield !== null
+      value:
+        hasPosition && estimatedYield !== null
           ? `${fmtAmount(estimatedYield, 4)} TSLAx`
-          : "No yield",
-      note: "Estimated share of yield",
+          : "0.0000 TSLAx",
+      note: hasPosition ? "Estimated share of yield" : undefined,
     },
   ];
 
-  const statementRows = [
-    {
-      label: "Wallet TSLAx",
-      value: show(fmtAmount(walletTslax, 4)),
-    },
-    {
-      label: "Vaulted nTSLA",
-      value: show(fmtAmount(ntsla, 4)),
-      note: "The receipt amount stays fixed.",
-    },
-    {
-      label: "Redeemable value",
-      value: show(`${fmtAmount(redeemable, 4)} TSLAx`),
-      note: "At the current exchange rate.",
-    },
-    {
-      label: "Estimated principal",
-      value: show(`${fmtAmount(estimatedPrincipal, 4)} TSLAx`),
-      note: "Average pool basis.",
-    },
-    {
-      label: "Estimated yield",
-      value: show(`${fmtAmount(estimatedYield, 4)} TSLAx`),
-      note: "Variable. Not a fixed APY.",
-    },
-    {
-      label: "Fee on yield",
-      value: show(`${fmtAmount(estimatedFee, 4)} TSLAx`),
-      note: "10% of estimated yield.",
-    },
-    {
-      label: "Net if withdrawn",
-      value: show(`${fmtAmount(netIfWithdrawn, 4)} TSLAx`),
-      note: "Principal plus 90% of estimated yield.",
-      strong: true,
-    },
-  ];
+  const walletText = `${fmtAmount(walletTslax ?? 0, 4)} TSLAx`;
+  const statementRows = hasPosition
+    ? [
+        { label: "Wallet TSLAx", value: walletText },
+        { label: "Vaulted nTSLA", value: fmtAmount(ntsla ?? 0, 4) },
+        { label: "Redeemable value", value: `${fmtAmount(redeemable ?? 0, 4)} TSLAx` },
+        {
+          label: "Estimated principal",
+          value: `${fmtAmount(estimatedPrincipal ?? 0, 4)} TSLAx`,
+        },
+        {
+          label: "Estimated yield",
+          value: `${fmtAmount(estimatedYield ?? 0, 4)} TSLAx`,
+        },
+        { label: "Fee on yield", value: `${fmtAmount(estimatedFee ?? 0, 4)} TSLAx` },
+        {
+          label: "Net if withdrawn",
+          value: `${fmtAmount(netIfWithdrawn ?? 0, 4)} TSLAx`,
+          strong: true,
+        },
+      ]
+    : [
+        { label: "Wallet TSLAx", value: walletText },
+        { label: "Vaulted nTSLA", value: "0.0000" },
+        { label: "Redeemable value", value: "0.0000 TSLAx" },
+      ];
 
   return (
     <main>
@@ -344,11 +373,7 @@ export default function PositionPage() {
           intro="Your stock stays yours. Nesrt routes it to external vaults. Borrowers pay interest. You withdraw when you choose."
           steps={claimSteps}
           metrics={claimMetrics}
-          footer={
-            connected
-              ? "Live values from your wallet and the Devnet pool."
-              : "Connect a wallet to see your live position."
-          }
+          footer={hasPosition ? "Live values from your wallet and the Devnet pool." : undefined}
         />
 
         {!connected ? (
@@ -363,9 +388,17 @@ export default function PositionPage() {
           <div className="position-grid">
             <Statement
               title="Position statement"
-              meta={rate !== null ? `${rate.toFixed(6)} TSLAx per nTSLA` : "Live rate unavailable"}
+              meta={
+                hasPosition && rate !== null
+                  ? `${rate.toFixed(6)} TSLAx per nTSLA`
+                  : undefined
+              }
               rows={statementRows}
-              foot="Estimates use the current pool average basis. The contract sets the final fee at withdrawal. Principal is returned in full."
+              foot={
+                hasPosition
+                  ? "Estimates use the current pool rate. The contract sets the final fee at withdrawal."
+                  : undefined
+              }
             />
 
             <section className="trade-panel" aria-label="Position actions">
@@ -423,7 +456,8 @@ export default function PositionPage() {
                       />
                       <span className="amount-unit">TSLAx</span>
                       <button
-                        className="btn btn-ghost btn-sm"
+                        type="button"
+                        className="amount-max"
                         onClick={tab === "deposit" ? useMaxDeposit : useMaxWithdraw}
                         disabled={busy}
                       >
@@ -478,7 +512,7 @@ export default function PositionPage() {
 
                   <div className="trade-actions">
                     {tab === "deposit" ? (
-                      <button className="btn btn-primary btn-block" onClick={onDeposit} disabled={busy || !depositValid}>
+                      <button className="btn btn-primary btn-block" onClick={() => void onDeposit()} disabled={busy || !depositValid}>
                         {busy ? "Working" : "Deposit TSLAx"}
                       </button>
                     ) : (
